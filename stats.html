@@ -18,7 +18,7 @@ html.nfww-locked body { visibility: hidden !important; }
 </style>
 <script id="nfww-gate-script">
 (function () {
-  var HASH = '11b6a6203ceed39ded1be6479f848a3d606cd4c33ab81e508260f110705759d5';
+  var HASH = '08f1398a6f067cde6a748ec76ff90bfb9edb9b52d1b145db730ae643d2c03089';
   var KEY = 'nfww-private-ok';
   var ok = false;
   try { ok = !!HASH && window.sessionStorage.getItem(KEY) === HASH; } catch (e) {}
@@ -128,7 +128,7 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
 </main>
 <script>
 (function () {
-  var VERSION = 'V1.1.28';
+  var VERSION = 'V1.1.30';
   var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
   if (typeof NFWW_DATA === 'undefined' || majorMinor(NFWW_DATA.siteVersion) !== majorMinor(VERSION)) {
     document.body.innerHTML = '<p style="font:16px Arial,Helvetica,sans-serif;padding:20px">This page and its data file are not the same site version, or the data file is missing. Run Import data and Build website, then publish both.</p>';
