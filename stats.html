@@ -128,7 +128,7 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
 </main>
 <script>
 (function () {
-  var VERSION = 'V1.1.30';
+  var VERSION = 'V1.1.31';
   var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
   if (typeof NFWW_DATA === 'undefined' || majorMinor(NFWW_DATA.siteVersion) !== majorMinor(VERSION)) {
     document.body.innerHTML = '<p style="font:16px Arial,Helvetica,sans-serif;padding:20px">This page and its data file are not the same site version, or the data file is missing. Run Import data and Build website, then publish both.</p>';
