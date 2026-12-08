@@ -123,7 +123,7 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
   <p id="unsampled-msg" role="status"></p>
   <div class="wrap">
     <table id="unsampled-table" hidden>
-      <thead><tr><th>Site code</th><th>Site name</th><th>Catchment</th></tr></thead>
+      <thead><tr><th>Site code</th><th>Site name</th><th>Last sampled</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -139,7 +139,7 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
 </main>
 <script>
 (function () {
-  var VERSION = 'V1.2.1';
+  var VERSION = 'V1.2.2';
   var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
   if (typeof NFWW_DATA === 'undefined' || majorMinor(NFWW_DATA.siteVersion) !== majorMinor(VERSION)) {
     document.body.innerHTML = '<p style="font:16px Arial,Helvetica,sans-serif;padding:20px">This page and its data file are not the same site version, or the data file is missing. Run Import data and Build website, then publish both.</p>';
@@ -179,6 +179,7 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
   // Site codes sampled in each month
   var byMonth = {};
   var photosByMonth = {};
+  var lastBySite = {};
   var first = null;
   var last = null;
   (DATA.samples || []).forEach(function (s) {
@@ -189,9 +190,16 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
     var set = byMonth[i] || (byMonth[i] = {});
     photosByMonth[i] = (photosByMonth[i] || 0) + (Number(s.photos) || 0);
     var loc = String(s.loc || '');
-    if (loc.indexOf('site:') === 0) set[loc.slice(5).toUpperCase()] = true;
+    if (loc.indexOf('site:') === 0) {
+      var lc = loc.slice(5).toUpperCase();
+      set[lc] = true;
+      if (lastBySite[lc] === undefined || i > lastBySite[lc]) lastBySite[lc] = i;
+    }
     var c = String(s.siteCode || '').trim().toUpperCase();
-    if (CODE.test(c)) set[c] = true;
+    if (CODE.test(c)) {
+      set[c] = true;
+      if (lastBySite[c] === undefined || i > lastBySite[c]) lastBySite[c] = i;
+    }
   });
 
   var note = document.getElementById('stats-note');
@@ -253,7 +261,8 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
     msg.textContent = missing.length + ' of ' + total + ' active sites were not sampled in ' + monthName(i) + (i === nowIdx ? ' (so far)' : '') + '.';
     var html = '';
     missing.forEach(function (s) {
-      html += '<tr><td>' + esc(s.code) + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.catchment || 'Not recorded') + '</td></tr>';
+      var lastIdx = lastBySite[s.code];
+      html += '<tr><td>' + esc(s.code) + '</td><td>' + esc(s.name) + '</td><td>' + (lastIdx === undefined ? 'Never' : esc(monthName(lastIdx))) + '</td></tr>';
     });
     ubody.innerHTML = html;
     utable.hidden = false;
