@@ -230,7 +230,7 @@
         </div>
         <div id="range-controls" class="date-fields">
           <label>End date <input type="date" id="end-date"></label>
-          <label>Prior days <input type="number" id="range-days" min="0" step="1" value="365"></label>
+          <label>Prior days <input type="number" id="range-days" min="0" step="1" value="90"></label>
         </div>
         <div id="month-controls" hidden>
           <div class="bulk"><button type="button" id="months-all">All</button><button type="button" id="months-none">None</button></div>
@@ -241,6 +241,12 @@
         <summary data-help="filterCatchments">Catchments</summary>
         <div class="bulk"><button type="button" id="catchments-all">All</button><button type="button" id="catchments-none">None</button></div>
         <div id="catchments"></div>
+      </details>
+      <details class="tool-section">
+        <summary data-help="filterSites">Sites</summary>
+        <label><input type="checkbox" id="sites-active" checked> Active sites</label>
+        <label><input type="checkbox" id="sites-inactive"> Inactive sites</label>
+        <label><input type="checkbox" id="sites-uncoded"> Uncoded sites</label>
       </details>
       <div class="tool-section">
         <button type="button" class="reset-link" id="reset-filter">Reset filter settings</button>
@@ -337,7 +343,7 @@
       </button>
       <div class="search-title" data-help="downloadData">Download data</div>
       <p class="dl-text" id="dl-count" aria-live="polite"></p>
-      <p class="dl-note">The file follows the Dates and Catchments settings in Filter. It holds the sampling date, time, latitude, longitude, nitrates, phosphates and E.coli.</p>
+      <p class="dl-note">The file follows the Dates, Catchments and Sites settings in Filter. It holds the sampling date, time, latitude, longitude, nitrates, phosphates and E.coli.</p>
       <p class="dl-note"><b>If you re-use this data, you must credit New Forest Water Watch (NFWW).</b> See the <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a> for the licence and the credit line to use.</p>
       <label class="label-row">Format
         <select id="dl-format">
@@ -400,8 +406,8 @@ var DATA_PROBLEM = '';
 var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
 if (typeof NFWW_DATA === 'undefined') {
   DATA_PROBLEM = 'The data file (data.js) could not be loaded. Check that data.js has been uploaded to the same folder as this page, then reload the page.';
-} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.0')) {
-  DATA_PROBLEM = 'This page is version V1.3.0 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
+} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.1')) {
+  DATA_PROBLEM = 'This page is version V1.3.1 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
 }
 if (DATA_PROBLEM) {
   document.body.innerHTML = '<p style="margin:24px;max-width:600px;font:16px/1.5 Arial,Helvetica,sans-serif;color:#222">' + DATA_PROBLEM + '</p>';
@@ -448,7 +454,8 @@ function saveSettings() {
       sites: sitesOn,
       dateMode: dateMode,
       rangeDays: rangeDays,
-      catchOff: off
+      catchOff: off,
+      siteTypes: siteTypeOn
     }));
   } catch (e) {
     // Storage not available: the map still works, it just forgets the settings
@@ -479,7 +486,22 @@ function labelFor(s) {
 }
 
 // Each sample's colour band for the parameter on show
-DATA.samples.forEach(function (s, i) { s.idx = i; s.category = s.cats[currentParam]; });
+// Site type of each sample: 'active', 'inactive' or 'uncoded' (not matched to any site)
+var ACTIVE_CODES = {};
+DATA.sites.forEach(function (st) { ACTIVE_CODES[st.code] = true; });
+function sampleSiteType(s) {
+  var loc = String(s.loc || '');
+  if (loc.indexOf('site:') !== 0) return 'uncoded';
+  return ACTIVE_CODES[loc.slice(5)] ? 'active' : 'inactive';
+}
+// Which site types are shown. Active on, the others off, unless saved on an earlier visit.
+var siteTypeOn = { active: true, inactive: false, uncoded: false };
+if (SAVED.siteTypes && typeof SAVED.siteTypes === 'object') {
+  ['active', 'inactive', 'uncoded'].forEach(function (k) {
+    if (typeof SAVED.siteTypes[k] === 'boolean') siteTypeOn[k] = SAVED.siteTypes[k];
+  });
+}
+DATA.samples.forEach(function (s, i) { s.idx = i; s.category = s.cats[currentParam]; s.siteType = sampleSiteType(s); });
 
 function esc(v) {
   return String(v === null || v === undefined ? '' : v)
@@ -546,7 +568,7 @@ DATA.months.forEach(function (m) { monthOn[m] = true; });
 var dateMode = SAVED.dateMode === 'months' ? 'months' : 'range';
 var rangeEnd = todayIso();   // yyyy-mm-dd, the current date (never saved)
 var rangeDays = (Number.isInteger(SAVED.rangeDays) && SAVED.rangeDays >= 0 && SAVED.rangeDays <= 3650)
-  ? SAVED.rangeDays : 365;   // prior days before the end date
+  ? SAVED.rangeDays : 90;   // prior days before the end date
 
 // Today's date as yyyy-mm-dd, from the device's clock
 function todayIso() {
@@ -570,7 +592,7 @@ function dateOn(s) {
 
 // True if a marker's colour, catchment and date are all switched on
 function isVisible(mk) {
-  return colourOn[mk.options.category] && catchmentOn[mk.options.catchment] && dateOn(mk.wqSample);
+  return colourOn[mk.options.category] && catchmentOn[mk.options.catchment] && dateOn(mk.wqSample) && siteTypeOn[mk.wqSample.siteType];
 }
 
 // Circle radius in pixels (8) plus its outline, so circles whose centres are closer than this overlap on screen
@@ -584,7 +606,7 @@ function samplesAtSpot(marker) {
   return DATA.samples
     .filter(function (o) {
       if (!dateOn(o)) return false;
-      if (!colourOn[o.category] || !catchmentOn[catName(o)]) return false;
+      if (!colourOn[o.category] || !catchmentOn[catName(o)] || !siteTypeOn[o.siteType]) return false;
       var p = map.latLngToContainerPoint([o.lat, o.lng]);
       return origin.distanceTo(p) <= OVERLAP_PX;
     })
@@ -1155,6 +1177,16 @@ document.getElementById('months-none').addEventListener('click', function () { s
 document.getElementById('catchments-all').addEventListener('click', function () { setAllCatchments(true); });
 document.getElementById('catchments-none').addEventListener('click', function () { setAllCatchments(false); });
 
+// Sites filter: active, inactive and uncoded sites
+['active', 'inactive', 'uncoded'].forEach(function (k) {
+  var box = document.getElementById('sites-' + k);
+  box.checked = siteTypeOn[k];
+  box.addEventListener('change', function () {
+    siteTypeOn[k] = box.checked;
+    rebuildGroups();
+  });
+});
+
 // Date selection: Range (default) or Months. Switching keeps each method's own settings.
 document.querySelectorAll('input[name="datemode"]').forEach(function (radio) {
   radio.addEventListener('change', function () {
@@ -1609,9 +1641,15 @@ function resetFilter() {
 
   dateMode = 'range';
   rangeEnd = todayIso();
-  rangeDays = 365;
+  rangeDays = 90;
   endInput.value = rangeEnd;
-  daysInput.value = '365';
+  daysInput.value = '90';
+  siteTypeOn.active = true;
+  siteTypeOn.inactive = false;
+  siteTypeOn.uncoded = false;
+  ['active', 'inactive', 'uncoded'].forEach(function (k) {
+    document.getElementById('sites-' + k).checked = siteTypeOn[k];
+  });
   document.querySelector('input[name="datemode"][value="range"]').checked = true;
   document.getElementById('range-controls').hidden = false;
   document.getElementById('month-controls').hidden = true;
@@ -1718,7 +1756,7 @@ function siteSampleNote(s) {
   DATA.samples.forEach(function (o) {
     if (map.distance([s.lat, s.lng], [o.lat, o.lng]) > 30) return;
     total++;
-    if (dateOn(o) && catchmentOn[catName(o)] && colourOn[o.category]) shown++;
+    if (dateOn(o) && catchmentOn[catName(o)] && colourOn[o.category] && siteTypeOn[o.siteType]) shown++;
   });
   if (shown > 0) return '';
   return total === 0 ? ' – no samples recorded' : ' – no samples in the current filters';
@@ -1815,7 +1853,7 @@ var LF = String.fromCharCode(10);
 
 function downloadSamples() {
   return DATA.samples.filter(function (s) {
-    return dateOn(s) && catchmentOn[catName(s)];
+    return dateOn(s) && catchmentOn[catName(s)] && siteTypeOn[s.siteType];
   });
 }
 
