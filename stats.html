@@ -139,7 +139,7 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
 </main>
 <script>
 (function () {
-  var VERSION = 'V1.2.3';
+  var VERSION = 'V1.3.0';
   var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
   if (typeof NFWW_DATA === 'undefined' || majorMinor(NFWW_DATA.siteVersion) !== majorMinor(VERSION)) {
     document.body.innerHTML = '<p style="font:16px Arial,Helvetica,sans-serif;padding:20px">This page and its data file are not the same site version, or the data file is missing. Run Import data and Build website, then publish both.</p>';
@@ -202,6 +202,17 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
     }
   });
 
+  // Visits where sampling was not possible count as sampled
+  (DATA.notSampled || []).forEach(function (n) {
+    var i = monthIndex(n.date);
+    var c = String(n.siteCode || '').trim().toUpperCase();
+    if (i === null || !CODE.test(c)) return;
+    if (first === null || i < first) first = i;
+    if (last === null || i > last) last = i;
+    (byMonth[i] || (byMonth[i] = {}))[c] = true;
+    if (lastBySite[c] === undefined || i > lastBySite[c]) lastBySite[c] = i;
+  });
+
   var note = document.getElementById('stats-note');
   var tbody = document.querySelector('#month-table tbody');
   var select = document.getElementById('month-select');
@@ -223,6 +234,7 @@ document.write('<script src="data.js?v=' + Math.floor(Date.now() / 300000) + '">
 
   note.textContent = 'A site counts as sampled in a month if at least one sample that month was recorded at it (including samples matched to it by position). '
     + 'Percentages use the current ' + total + ' active sites that have a site code, for every month. The current month is still in progress. '
+    + 'A visit where the volunteer reported that sampling was not possible also counts as sampled. '
     + 'Photos uploaded is the number of photos attached to the samples taken in that month.';
 
   function sampledCount(i) {
