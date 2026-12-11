@@ -68,7 +68,7 @@
 <body>
 <main>
   <h1>Analysis</h1>
-  <p class="note">Results are plotted as the map shows them: a range is plotted at its highest figure. Samples with no usable number, such as "Too High to Count" for E.coli, are not plotted. Only samples with a site code are included.</p>
+  <p class="note">Results are plotted as the map shows them: a range is plotted at its highest figure. Samples with no usable number, such as "Too High to Count" for E.coli, are not plotted. Only samples with a site code are included. A site is shown only if it has at least 4 results for the chosen parameter.</p>
 
   <section class="chart" aria-labelledby="site-heading">
     <h2 data-help="analysisSite"><span id="site-heading">Results over time for a site</span></h2>
@@ -134,8 +134,8 @@ var DATA_PROBLEM = '';
 var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
 if (typeof NFWW_DATA === 'undefined') {
   DATA_PROBLEM = 'The data file (data.js) could not be loaded. Check that data.js has been uploaded to the same folder as this page, then reload the page.';
-} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.3')) {
-  DATA_PROBLEM = 'This page is version V1.3.3 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
+} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.6')) {
+  DATA_PROBLEM = 'This page is version V1.3.6 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
 }
 if (DATA_PROBLEM) {
   document.body.innerHTML = '<p style="margin:24px;max-width:600px;font:16px/1.5 Arial,Helvetica,sans-serif;color:#222">' + DATA_PROBLEM + '</p>';
@@ -305,7 +305,7 @@ function drawChart(name, key, datasets, showLegend) {
   if (count === 0) {
     canvas.style.display = 'none';
     empty.style.display = 'block';
-    empty.textContent = 'No ' + p.label + ' results to plot for this selection.';
+    empty.textContent = 'No site here has at least ' + MIN_RESULTS + ' ' + p.label + ' results to plot.';
     return;
   }
   canvas.style.display = 'block';
@@ -416,8 +416,34 @@ var siteNames = {};
 DATA.analysisRows.forEach(function (s) {
   if (!siteNames[s.code]) siteNames[s.code] = s.name || s.code;
 });
-var siteCodes = Object.keys(siteNames).sort();
-var catchments = uniqueSorted(DATA.analysisRows.map(function (s) { return s.catchment; }));
+// A site is drawn only if it has at least this many results for the chosen parameter
+var MIN_RESULTS = 4;
+
+function siteCodesFor(key) {
+  return Object.keys(siteNames).sort().filter(function (code) {
+    return pointsFor(function (s) { return s.code === code; }, key).length >= MIN_RESULTS;
+  });
+}
+
+function catchmentPoints(code, cat, key) {
+  return pointsFor(function (s) { return s.code === code && s.catchment === cat; }, key);
+}
+
+// Catchments with at least one site that has enough results
+function catchmentsFor(key) {
+  return uniqueSorted(DATA.analysisRows.map(function (s) { return s.catchment; })).filter(function (cat) {
+    return sitesInCatchment(cat).some(function (code) {
+      return catchmentPoints(code, cat, key).length >= MIN_RESULTS;
+    });
+  });
+}
+
+// Refills a drop-down, keeping the current choice if it is still listed
+function refillSelect(sel, options) {
+  var was = sel.value;
+  fillSelect(sel, options);
+  if (options.some(function (o) { return o.value === was; })) sel.value = was;
+}
 
 function siteLabel(code) {
   return siteNames[code] && siteNames[code] !== code ? code + ' – ' + siteNames[code] : code;
@@ -436,18 +462,26 @@ function paramOptions() {
 
 function redrawSite() {
   var key = document.getElementById('site-param').value;
-  var code = document.getElementById('site-select').value;
+  var sel = document.getElementById('site-select');
+  refillSelect(sel, siteCodesFor(key).map(function (c) {
+    return { value: c, text: siteLabel(c) };
+  }));
+  var code = sel.value;
   var pts = pointsFor(function (s) { return s.code === code; }, key);
   drawChart('site', key, [{ label: siteLabel(code), borderColor: '#2e5e3e', data: pts }], false);
 }
 
 function redrawCatchment() {
   var key = document.getElementById('catch-param').value;
-  var cat = document.getElementById('catch-select').value;
+  var sel = document.getElementById('catch-select');
+  refillSelect(sel, catchmentsFor(key).map(function (c) {
+    return { value: c, text: c };
+  }));
+  var cat = sel.value;
   var datasets = [];
   sitesInCatchment(cat).forEach(function (code, i) {
-    var pts = pointsFor(function (s) { return s.code === code && s.catchment === cat; }, key);
-    if (pts.length) {
+    var pts = catchmentPoints(code, cat, key);
+    if (pts.length >= MIN_RESULTS) {
       datasets.push({ label: siteLabel(code), borderColor: PALETTE[i % PALETTE.length], data: pts });
     }
   });
@@ -633,12 +667,6 @@ fillSelect(document.getElementById('site-param'), paramOptions());
 fillSelect(document.getElementById('catch-param'), paramOptions());
 document.getElementById('site-param').value = DATA.defaultParam;
 document.getElementById('catch-param').value = DATA.defaultParam;
-fillSelect(document.getElementById('site-select'), siteCodes.map(function (c) {
-  return { value: c, text: siteLabel(c) };
-}));
-fillSelect(document.getElementById('catch-select'), catchments.map(function (c) {
-  return { value: c, text: c };
-}));
 
 document.getElementById('site-param').addEventListener('change', redrawSite);
 document.getElementById('site-select').addEventListener('change', redrawSite);
