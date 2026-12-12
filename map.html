@@ -678,7 +678,7 @@ var OVERLAP_PX = 17;
 // newest first. A sample is visible if its date, colour and catchment are switched on.
 // Samples at the same location always overlap, so they are always listed together.
 function samplesAtSpot(marker) {
-  var origin = map.latLngToContainerPoint(marker.getLatLng());
+  var origin = map.latLngToContainerPoint([marker.wqSample.lat, marker.wqSample.lng]);
   return DATA.samples
     .filter(function (o) {
       if (!dateOn(o)) return false;
@@ -1009,7 +1009,7 @@ var monthBox = document.getElementById('months');
 
 // Creates an empty group for one month, clustered or plain depending on the toggle
 function makeGroup() {
-  if (clusteringOn) {
+  if (clusteringOn || sampleMode !== 'latest') {
     return L.markerClusterGroup({ maxClusterRadius: 40, iconCreateFunction: clusterIcon });
   }
   return L.featureGroup();
@@ -1017,7 +1017,18 @@ function makeGroup() {
 
 // Rebuilds every month's group after a filter or the cluster toggle changes,
 // only adding markers that are currently visible, then restacks the months
+// Outside Latest mode the map always groups: the box shows ticked and greyed out.
+// clusteringOn keeps the visitor's own choice, which comes back in Latest mode.
+function syncClusterBox() {
+  var box = document.getElementById('cluster-toggle');
+  box.disabled = sampleMode !== 'latest';
+  box.checked = box.disabled || clusteringOn;
+  box.parentNode.style.color = box.disabled ? '#999' : '';
+  box.parentNode.style.cursor = box.disabled ? 'default' : '';
+}
+
 function rebuildGroups() {
+  syncClusterBox();
   applyColours();
   if (labelMode === 'value') applyLabels();
   DATA.months.forEach(function (m) {
@@ -1768,7 +1779,7 @@ setTimeout(function () {
 document.querySelectorAll('input[name="param"]').forEach(function (r) {
   r.checked = (r.value === currentParam);
 });
-document.getElementById('cluster-toggle').checked = clusteringOn;
+syncClusterBox();
 if (labelMode !== 'none') applyLabels();
 
 // Reset display settings: parameter, sample labels, basemap, grouping and the two map layers.
