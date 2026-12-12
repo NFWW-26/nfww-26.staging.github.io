@@ -571,6 +571,8 @@ function applyColours() {
     (markers[m] || []).forEach(function (mk) {
       mk.options.category = mk.wqSample.category;
       mk.setStyle({ fillColor: DATA.colours[mk.wqSample.category] });
+      // Clicking a date in a pop-up fixes its content, so set it to be rebuilt next time it opens
+      mk.getPopup().setContent(function () { return buildPopup(mk, mk.wqSample); });
     });
   });
 }
@@ -1397,7 +1399,7 @@ function buildKey() {
   key.innerHTML = '';
 
   var title = document.createElement('b');
-  title.textContent = p.title + (sampleMode === 'latest' ? '' : ' – site ' + MODE_WORDS[sampleMode]);
+  title.textContent = { latest: 'Latest', average: 'Average', max: 'Max', min: 'Min' }[sampleMode] + ' ' + p.title;
   key.appendChild(title);
   addHelpButton(key, 'legendParameter', 'Parameter');   // follows the title, on the same line
 
