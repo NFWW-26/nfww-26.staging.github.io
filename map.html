@@ -1144,7 +1144,7 @@ if (infraOn) infraLayer.addTo(map);
 var parkOn = SAVED.park === true;
 var waterOn = SAVED.water === true;
 
-function geoOverlay(file, paneName, zIndex, style, name) {
+function geoOverlay(file, paneName, zIndex, style, name, credit) {
   map.createPane(paneName);
   map.getPane(paneName).style.zIndex = zIndex;
   var group = L.layerGroup();
@@ -1161,6 +1161,7 @@ function geoOverlay(file, paneName, zIndex, style, name) {
         pane: paneName,
         renderer: renderer,
         interactive: false,
+        attribution: credit,
         filter: function (f) { return !!f.geometry && f.geometry.type.indexOf('Point') === -1; }
       }, style);
       L.geoJSON(geo, options).addTo(group);
@@ -1175,10 +1176,17 @@ function geoOverlay(file, paneName, zIndex, style, name) {
   };
 }
 
-var showPark = geoOverlay('New Forest National Park Boundary.geojson', 'parkPane', 350,
-  { color: '#c9a800', weight: 2, fillColor: '#ffe000', fillOpacity: 0.2 }, 'National Park');
-var showWater = geoOverlay('new_forest_rivers.geojson', 'waterPane', 360,
-  { color: '#1565c0', weight: 1.5, opacity: 0.9 }, 'Watercourses');
+// The file names come from <map> in the config. With no name there is no layer and no Legend tick box.
+var PARK_FILE = "New Forest National Park Boundary.geojson";
+var WATER_FILE = "";
+var OS_CREDIT = 'Contains OS data &copy; Crown copyright and database right ' + new Date().getFullYear();
+var showPark = PARK_FILE ? geoOverlay(PARK_FILE, 'parkPane', 350,
+  { color: '#c9a800', weight: 2, fillColor: '#ffe000', fillOpacity: 0.2 }, 'National Park',
+  'Park boundary: Office for National Statistics, Open Government Licence v3.0. ' + OS_CREDIT) : null;
+var showWater = WATER_FILE ? geoOverlay(WATER_FILE, 'waterPane', 360,
+  { color: '#1565c0', weight: 1.5, opacity: 0.9 }, 'Watercourses', 'Rivers: OS Open Rivers. ' + OS_CREDIT) : null;
+if (!showPark) parkOn = false;
+if (!showWater) waterOn = false;
 if (parkOn) showPark(true);
 if (waterOn) showWater(true);
 
@@ -1365,12 +1373,12 @@ function buildKey() {
                    '<rect x="2" y="3" width="14" height="12" fill="#fff3a0" stroke="#c9a800" stroke-width="2"/></svg>';
   var waterSymbol = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">' +
                     '<path d="M1 12 Q5 4 9 9 T17 6" fill="none" stroke="#1565c0" stroke-width="2"/></svg>';
-  layerRow(key, 'National Park', 'New Forest National Park boundary', parkSymbol, parkOn, function (on) {
+  if (showPark) layerRow(key, 'National Park', 'New Forest National Park boundary', parkSymbol, parkOn, function (on) {
     parkOn = on;
     showPark(on);
     saveSettings();
   });
-  layerRow(key, 'Watercourses', 'Rivers and streams', waterSymbol, waterOn, function (on) {
+  if (showWater) layerRow(key, 'Watercourses', 'Rivers and streams', waterSymbol, waterOn, function (on) {
     waterOn = on;
     showWater(on);
     saveSettings();
@@ -1681,9 +1689,9 @@ function resetDisplay() {
   sitesOn = false;
   map.removeLayer(siteLayer);
   parkOn = false;
-  showPark(false);
+  if (showPark) showPark(false);
   waterOn = false;
-  showWater(false);
+  if (showWater) showWater(false);
 
   toggleBaseList(false);
   setBasemap('esri-street');
