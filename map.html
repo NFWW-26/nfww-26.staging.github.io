@@ -414,8 +414,8 @@ var DATA_PROBLEM = '';
 var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
 if (typeof NFWW_DATA === 'undefined') {
   DATA_PROBLEM = 'The data file (data.js) could not be loaded. Check that data.js has been uploaded to the same folder as this page, then reload the page.';
-} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.7')) {
-  DATA_PROBLEM = 'This page is version V1.3.7 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
+} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.8')) {
+  DATA_PROBLEM = 'This page is version V1.3.8 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
 }
 if (DATA_PROBLEM) {
   document.body.innerHTML = '<p style="margin:24px;max-width:600px;font:16px/1.5 Arial,Helvetica,sans-serif;color:#222">' + DATA_PROBLEM + '</p>';
@@ -994,12 +994,12 @@ function clusterIcon(cluster) {
 // Puts the month layers on the map oldest first, so the latest samples are drawn on top.
 // In Range mode every month stays on, and the date filter is applied per marker through isVisible().
 // Called after any month is switched on or off, or the markers are rebuilt.
-function drawMonths() {
+function drawMonths(keepView) {
   DATA.months.slice().reverse().forEach(function (m) {
     if (map.hasLayer(layers[m])) map.removeLayer(layers[m]);
     if (!SCM && (dateMode === 'range' || monthOn[m])) layers[m].addTo(map);
   });
-  fitToVisible();
+  if (!keepView) fitToVisible();
   updateLabels();
   updateDownloadCount();
 }
@@ -1027,7 +1027,7 @@ function syncClusterBox() {
   box.parentNode.style.cursor = box.disabled ? 'default' : '';
 }
 
-function rebuildGroups() {
+function rebuildGroups(keepView) {
   syncClusterBox();
   applyColours();
   if (labelMode === 'value') applyLabels();
@@ -1039,7 +1039,7 @@ function rebuildGroups() {
       if (isVisible(mk)) layers[m].addLayer(mk);
     });
   });
-  drawMonths();
+  drawMonths(keepView);
   saveSettings();
 }
 
@@ -1119,7 +1119,7 @@ drawMonths();
 
 document.getElementById('cluster-toggle').addEventListener('change', function (e) {
   clusteringOn = e.target.checked;
-  rebuildGroups();
+  rebuildGroups(true);
 });
 
 // Monitoring-site diamonds. Shown or hidden from the Legend's Other Layers section. Off by default.
@@ -1572,7 +1572,7 @@ function setParam(p) {
   DATA.legendOrder.forEach(function (c) { colourOn[c] = true; });
   buildKey();
   applyLabels();
-  rebuildGroups();
+  rebuildGroups(true);
 }
 
 document.querySelectorAll('input[name="param"]').forEach(function (radio) {
@@ -1597,7 +1597,7 @@ modeSelect.addEventListener('change', function () {
   applyColours();
   buildKey();
   applyLabels();
-  rebuildGroups();   // also saves the setting
+  rebuildGroups(true);   // also saves the setting
 });
 
 buildKey();
