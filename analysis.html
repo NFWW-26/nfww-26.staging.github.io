@@ -134,8 +134,8 @@ var DATA_PROBLEM = '';
 var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
 if (typeof NFWW_DATA === 'undefined') {
   DATA_PROBLEM = 'The data file (data.js) could not be loaded. Check that data.js has been uploaded to the same folder as this page, then reload the page.';
-} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.6')) {
-  DATA_PROBLEM = 'This page is version V1.3.6 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
+} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.7')) {
+  DATA_PROBLEM = 'This page is version V1.3.7 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
 }
 if (DATA_PROBLEM) {
   document.body.innerHTML = '<p style="margin:24px;max-width:600px;font:16px/1.5 Arial,Helvetica,sans-serif;color:#222">' + DATA_PROBLEM + '</p>';

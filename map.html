@@ -275,6 +275,14 @@
       <details class="tool-section">
         <summary data-help="displayOptions">Options</summary>
         <label><input type="checkbox" id="cluster-toggle"> Group nearby samples</label>
+        <label class="label-row">Sample mode
+          <select id="mode-select">
+            <option value="latest" selected>Latest</option>
+            <option value="average">Average</option>
+            <option value="max">Max</option>
+            <option value="min">Min</option>
+          </select>
+        </label>
         <label class="label-row">Sample labels
           <select id="label-select">
             <option value="none" selected>None</option>
@@ -406,8 +414,8 @@ var DATA_PROBLEM = '';
 var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
 if (typeof NFWW_DATA === 'undefined') {
   DATA_PROBLEM = 'The data file (data.js) could not be loaded. Check that data.js has been uploaded to the same folder as this page, then reload the page.';
-} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.6')) {
-  DATA_PROBLEM = 'This page is version V1.3.6 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
+} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.7')) {
+  DATA_PROBLEM = 'This page is version V1.3.7 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
 }
 if (DATA_PROBLEM) {
   document.body.innerHTML = '<p style="margin:24px;max-width:600px;font:16px/1.5 Arial,Helvetica,sans-serif;color:#222">' + DATA_PROBLEM + '</p>';
@@ -448,6 +456,7 @@ function saveSettings() {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       param: currentParam,
       labels: labelMode,
+      mode: sampleMode,
       base: baseId,
       cluster: clusteringOn,
       infra: infraSaved,
@@ -473,6 +482,7 @@ var labelMode = (SAVED.labels === 'value' || SAVED.labels === 'site') ? SAVED.la
 // The text for a sample's label, or '' for no label
 function labelFor(s) {
   if (labelMode === 'value') {
+    if (sampleMode !== 'latest') return statText(s);
     var v = s.vals[currentParam];
     if (v === null || v === undefined) return '';
     if (typeof v === 'number') return Number.isInteger(v) ? v.toLocaleString('en-GB') : String(v);
@@ -505,6 +515,66 @@ if (SAVED.siteTypes && typeof SAVED.siteTypes === 'object') {
 }
 DATA.samples.forEach(function (s, i) { s.idx = i; s.category = s.cats[currentParam]; s.siteType = sampleSiteType(s); });
 
+// Sample mode: 'latest' colours each sample by its own result. 'average', 'max' and 'min' colour every
+// sample at a site by that figure for the site, over the dates chosen in Filter.
+var sampleMode = (SAVED.mode === 'average' || SAVED.mode === 'max' || SAVED.mode === 'min') ? SAVED.mode : 'latest';
+var MODE_WORDS = { average: 'average', max: 'maximum', min: 'minimum' };
+
+// A result as a number, or null for no result. A range counts as its higher figure.
+// "Too High to Count" counts as above every limit.
+function numericResult(v) {
+  var t = String(v === null || v === undefined ? '' : v).split(',').join('').trim();
+  if (/too high/i.test(t)) return Infinity;
+  var m = t.match(/^[<>]? *([0-9]+(?:[.][0-9]+)?)(?: *(?:-|–|to) *([0-9]+(?:[.][0-9]+)?))?$/i);
+  if (!m) return null;
+  return m[2] ? Math.max(Number(m[1]), Number(m[2])) : Number(m[1]);
+}
+
+function bandFor(n) {
+  if (n === null) return 'Absent';
+  var t = DATA.params[currentParam].thresholds;
+  return n > t.VHigh ? 'VHigh' : n > t.High ? 'High' : n > t.Med ? 'Med' : 'Low';
+}
+
+// The site figure as text, or '' if the site has no result in the dates chosen
+function statText(s) {
+  if (s.stat === null || s.stat === undefined) return '';
+  return s.stat === Infinity ? 'Too high to count' : s.stat.toLocaleString('en-GB', { maximumFractionDigits: 3 });
+}
+
+// Sets each sample's colour band (and its marker's) for the parameter and mode on show
+function applyColours() {
+  var bySite = {};
+  if (sampleMode !== 'latest') {
+    DATA.samples.forEach(function (s) {
+      var n = numericResult(s.vals[currentParam]);
+      if (n === null || !dateOn(s)) return;
+      (bySite[s.loc] = bySite[s.loc] || []).push(n);
+    });
+  }
+  DATA.samples.forEach(function (s) {
+    if (sampleMode === 'latest') { s.category = s.cats[currentParam]; return; }
+    var list = bySite[s.loc] || [];
+    var n = null;
+    if (list.length) {
+      if (sampleMode === 'max') n = Math.max.apply(null, list);
+      else if (sampleMode === 'min') n = Math.min.apply(null, list);
+      else n = list.reduce(function (a, b) { return a + b; }, 0) / list.length;
+      // Rounded so the colour agrees with the figure shown
+      n = n >= 100 ? Math.round(n) : Math.round(n * 1000) / 1000;
+    }
+    s.stat = n;
+    s.statCount = list.length;
+    s.category = bandFor(n);
+  });
+  DATA.months.forEach(function (m) {
+    (markers[m] || []).forEach(function (mk) {
+      mk.options.category = mk.wqSample.category;
+      mk.setStyle({ fillColor: DATA.colours[mk.wqSample.category] });
+    });
+  });
+}
+
 function esc(v) {
   return String(v === null || v === undefined ? '' : v)
     .replace(/&/g, '&amp;')
@@ -516,8 +586,14 @@ function esc(v) {
 function popupHtml(s) {
   var p = DATA.params[currentParam];
   var html = '<div class="pop-title">' + esc(s.siteName || s.siteCode || 'Sample') + '</div>';
-  html += '<div class="pop-cat" style="border-left: 4px solid ' + esc(DATA.colours[s.category]) + ';">' +
-          esc(p.title) + ': ' + esc(p.labels[s.category]) + '</div>';
+  var own = s.cats[currentParam];
+  html += '<div class="pop-cat" style="border-left: 4px solid ' + esc(DATA.colours[own]) + ';">' +
+          esc(p.title) + ': ' + esc(p.labels[own]) + '</div>';
+  if (sampleMode !== 'latest' && s.statCount) {
+    html += '<div class="pop-cat" style="border-left: 4px solid ' + esc(DATA.colours[s.category]) + ';"><b>Site ' +
+            MODE_WORDS[sampleMode] + ': ' + esc(statText(s)) + '</b> (' + s.statCount +
+            (s.statCount === 1 ? ' result' : ' results') + ' in date range)</div>';
+  }
   html += '<table class="details">';
   s.details.forEach(function (d) {
     html += '<tr><th>' + esc(d.label) + '</th><td>' + esc(d.value) + '</td></tr>';
@@ -639,7 +715,7 @@ function buildPopup(marker, s) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'pop-date' + (o === s ? ' active' : '');
-      b.innerHTML = '<span class="swatch" style="background:' + esc(DATA.colours[o.category]) + '"></span>' +
+      b.innerHTML = '<span class="swatch" style="background:' + esc(DATA.colours[o.cats[currentParam]]) + '"></span>' +
                     esc(ukDate(o.date)) + (o.time ? ' ' + esc(o.time) : '');
       b.addEventListener('click', function (e) {
         L.DomEvent.stop(e);   // keep the click inside the pop-up
@@ -933,6 +1009,8 @@ function makeGroup() {
 // Rebuilds every month's group after a filter or the cluster toggle changes,
 // only adding markers that are currently visible, then restacks the months
 function rebuildGroups() {
+  applyColours();
+  if (labelMode === 'value') applyLabels();
   DATA.months.forEach(function (m) {
     if (map.hasLayer(layers[m])) map.removeLayer(layers[m]);
     layers[m].clearLayers();
@@ -977,6 +1055,7 @@ function fitToVisible() {
 }
 
 // Build one group per month, with a tick box in the filter box. All months are on by default.
+applyColours();
 DATA.months.forEach(function (m) {
   markers[m] = [];
 
@@ -1008,7 +1087,7 @@ DATA.months.forEach(function (m) {
   box.checked = true;
   box.addEventListener('change', function () {
     monthOn[m] = box.checked;
-    drawMonths();
+    rebuildGroups();
   });
   label.appendChild(box);
   label.appendChild(document.createTextNode(' ' + monthLabel(m) + ' (' + (counts[m] || 0) + ')'));
@@ -1186,12 +1265,13 @@ function geoOverlay(file, paneName, zIndex, style, name, credits) {
 // The file names come from <map> in the config. With no name there is no layer and no Legend tick box.
 var PARK_FILE = "New Forest National Park Boundary.geojson";
 var WATER_FILE = "";
-var OS_CREDIT = 'Contains OS data &copy; Crown copyright and database right ' + new Date().getFullYear();
+var OGL_URL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/';
+var OS_DATA = '<a href="' + OGL_URL + '" target="_blank" rel="noopener">OS data</a>';
+var OS_RIVERS = '<a href="' + OGL_URL + '" target="_blank" rel="noopener">OS Open Rivers</a>';
 var showPark = PARK_FILE ? geoOverlay(PARK_FILE, 'parkPane', 350,
-  { color: '#c9a800', weight: 2, fillColor: '#ffe000', fillOpacity: 0.2 }, 'National Park',
-  ['Source: Office for National Statistics licensed under the Open Government Licence v.3.0', OS_CREDIT]) : null;
+  { color: '#c9a800', weight: 2, fillColor: '#ffe000', fillOpacity: 0.2 }, 'National Park', [OS_DATA]) : null;
 var showWater = WATER_FILE ? geoOverlay(WATER_FILE, 'waterPane', 360,
-  { color: '#1565c0', weight: 1.5, opacity: 0.9 }, 'Watercourses', [OS_CREDIT]) : null;
+  { color: '#1565c0', weight: 1.5, opacity: 0.9 }, 'Watercourses', [OS_DATA, OS_RIVERS]) : null;
 if (!showPark) parkOn = false;
 if (!showWater) waterOn = false;
 if (parkOn) showPark(true);
@@ -1220,7 +1300,7 @@ function setAllMonths(on) {
     boxes[i].checked = on;
     monthOn[m] = on;
   });
-  drawMonths();
+  rebuildGroups();
 }
 
 // Turns every catchment on or off at once, keeping the tick boxes in step
@@ -1317,7 +1397,7 @@ function buildKey() {
   key.innerHTML = '';
 
   var title = document.createElement('b');
-  title.textContent = p.title;
+  title.textContent = p.title + (sampleMode === 'latest' ? '' : ' – site ' + MODE_WORDS[sampleMode]);
   key.appendChild(title);
   addHelpButton(key, 'legendParameter', 'Parameter');   // follows the title, on the same line
 
@@ -1468,13 +1548,7 @@ map.on('zoomend', function () {
 // tick boxes, rebuilds the key and redraws the markers
 function setParam(p) {
   currentParam = p;
-  DATA.samples.forEach(function (s) { s.category = s.cats[p]; });
-  DATA.months.forEach(function (m) {
-    markers[m].forEach(function (mk) {
-      mk.options.category = mk.wqSample.category;
-      mk.setStyle({ fillColor: DATA.colours[mk.wqSample.category] });
-    });
-  });
+  applyColours();
   DATA.legendOrder.forEach(function (c) { colourOn[c] = true; });
   buildKey();
   applyLabels();
@@ -1493,6 +1567,17 @@ labelSelect.addEventListener('change', function () {
   labelMode = labelSelect.value;
   applyLabels();
   saveSettings();
+});
+
+var modeSelect = document.getElementById('mode-select');
+modeSelect.value = sampleMode;
+modeSelect.addEventListener('change', function () {
+  sampleMode = modeSelect.value;
+  map.closePopup();
+  applyColours();
+  buildKey();
+  applyLabels();
+  rebuildGroups();   // also saves the setting
 });
 
 buildKey();
@@ -1686,6 +1771,9 @@ function resetDisplay() {
 
   labelMode = 'none';
   labelSelect.value = 'none';
+
+  sampleMode = 'latest';
+  modeSelect.value = 'latest';
 
   clusteringOn = false;
   document.getElementById('cluster-toggle').checked = false;
