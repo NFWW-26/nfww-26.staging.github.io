@@ -1144,12 +1144,13 @@ if (infraOn) infraLayer.addTo(map);
 var parkOn = SAVED.park === true;
 var waterOn = SAVED.water === true;
 
-function geoOverlay(file, paneName, zIndex, style, name, credit) {
+function geoOverlay(file, paneName, zIndex, style, name, credits) {
   map.createPane(paneName);
   map.getPane(paneName).style.zIndex = zIndex;
   var group = L.layerGroup();
   var renderer = L.canvas({ pane: paneName, padding: 0.5 });
   var started = false;
+  var shown = false;
   function load() {
     if (started) return;
     started = true;
@@ -1161,7 +1162,6 @@ function geoOverlay(file, paneName, zIndex, style, name, credit) {
         pane: paneName,
         renderer: renderer,
         interactive: false,
-        attribution: credit,
         filter: function (f) { return !!f.geometry && f.geometry.type.indexOf('Point') === -1; }
       }, style);
       L.geoJSON(geo, options).addTo(group);
@@ -1171,8 +1171,15 @@ function geoOverlay(file, paneName, zIndex, style, name, credit) {
     });
   }
   return function (on) {
+    if (on === shown) return;
+    shown = on;
     if (on) { group.addTo(map); load(); }
     else map.removeLayer(group);
+    // The credits go in the map's attribution corner while the layer is on; identical credits are shown once
+    credits.forEach(function (c) {
+      if (on) map.attributionControl.addAttribution(c);
+      else map.attributionControl.removeAttribution(c);
+    });
   };
 }
 
@@ -1182,9 +1189,9 @@ var WATER_FILE = "";
 var OS_CREDIT = 'Contains OS data &copy; Crown copyright and database right ' + new Date().getFullYear();
 var showPark = PARK_FILE ? geoOverlay(PARK_FILE, 'parkPane', 350,
   { color: '#c9a800', weight: 2, fillColor: '#ffe000', fillOpacity: 0.2 }, 'National Park',
-  'Park boundary: Office for National Statistics, Open Government Licence v3.0. ' + OS_CREDIT) : null;
+  ['Source: Office for National Statistics licensed under the Open Government Licence v.3.0', OS_CREDIT]) : null;
 var showWater = WATER_FILE ? geoOverlay(WATER_FILE, 'waterPane', 360,
-  { color: '#1565c0', weight: 1.5, opacity: 0.9 }, 'Watercourses', 'Rivers: OS Open Rivers. ' + OS_CREDIT) : null;
+  { color: '#1565c0', weight: 1.5, opacity: 0.9 }, 'Watercourses', [OS_CREDIT]) : null;
 if (!showPark) parkOn = false;
 if (!showWater) waterOn = false;
 if (parkOn) showPark(true);
