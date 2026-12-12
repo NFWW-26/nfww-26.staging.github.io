@@ -414,8 +414,8 @@ var DATA_PROBLEM = '';
 var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
 if (typeof NFWW_DATA === 'undefined') {
   DATA_PROBLEM = 'The data file (data.js) could not be loaded. Check that data.js has been uploaded to the same folder as this page, then reload the page.';
-} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.8')) {
-  DATA_PROBLEM = 'This page is version V1.3.8 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
+} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.9')) {
+  DATA_PROBLEM = 'This page is version V1.3.9 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
 }
 if (DATA_PROBLEM) {
   document.body.innerHTML = '<p style="margin:24px;max-width:600px;font:16px/1.5 Arial,Helvetica,sans-serif;color:#222">' + DATA_PROBLEM + '</p>';
@@ -693,11 +693,12 @@ function samplesAtSpot(marker) {
 
 // Builds the pop-up for a marker. If several samples share the spot, lists their dates
 // and shows the selected one's details. Clicking a date switches the pop-up to it.
-function buildPopup(marker, s) {
+function buildPopup(marker, s, fixedGroup, fixedPopup) {
   var wrap = document.createElement('div');
   L.DomEvent.disableClickPropagation(wrap);
   L.DomEvent.disableScrollPropagation(wrap);
-  var group = samplesAtSpot(marker);
+  // A cluster pop-up passes its own list of samples; a single marker's pop-up works it out
+  var group = fixedGroup || samplesAtSpot(marker);
   // Several samples at this spot: fixed-width popup, so the date buttons never re-flow
   if (group.length > 1) wrap.className = 'pop-multi';
 
@@ -728,9 +729,9 @@ function buildPopup(marker, s) {
                     esc(ukDate(o.date)) + (o.time ? ' ' + esc(o.time) : '');
       b.addEventListener('click', function (e) {
         L.DomEvent.stop(e);   // keep the click inside the pop-up
-        var popup = marker.getPopup();
+        var popup = fixedPopup || marker.getPopup();
         if (popup) {
-          popup.setContent(buildPopup(marker, o));
+          popup.setContent(buildPopup(marker, o, fixedGroup, fixedPopup));
           popup.update();
         }
       });
@@ -966,7 +967,7 @@ viewControl.addTo(map);
 
 // (The caption now sits in the strip below the map: see #map-foot.)
 
-var layers = {};    // one group per month: a cluster group or a plain group, depending on the toggle
+var sampleLayer = null;   // one group for all samples: a cluster group or a plain group, depending on the toggle
 var markers = {};   // the marker objects for each month, kept so the groups can be rebuilt
 var counts = {};
 DATA.samples.forEach(function (s) {
@@ -991,13 +992,14 @@ function clusterIcon(cluster) {
   });
 }
 
-// Puts the month layers on the map oldest first, so the latest samples are drawn on top.
-// In Range mode every month stays on, and the date filter is applied per marker through isVisible().
-// Called after any month is switched on or off, or the markers are rebuilt.
+// Puts the sample group on the map and restacks the circles oldest first, so the latest samples are on top.
+// The date filter is applied per marker through isVisible(). Called after the markers are filtered or rebuilt.
 function drawMonths(keepView) {
+  if (!SCM && !map.hasLayer(sampleLayer)) sampleLayer.addTo(map);
   DATA.months.slice().reverse().forEach(function (m) {
-    if (map.hasLayer(layers[m])) map.removeLayer(layers[m]);
-    if (!SCM && (dateMode === 'range' || monthOn[m])) layers[m].addTo(map);
+    markers[m].forEach(function (mk) {
+      if (map.hasLayer(mk)) mk.bringToFront();
+    });
   });
   if (!keepView) fitToVisible();
   updateLabels();
@@ -1007,16 +1009,52 @@ function drawMonths(keepView) {
 var clusteringOn = SAVED.cluster === true;
 var monthBox = document.getElementById('months');
 
-// Creates an empty group for one month, clustered or plain depending on the toggle
+// Creates an empty sample group, clustered or plain depending on the toggle.
+// Clusters never fan out (spiderfy): clicks are handled by openCluster().
 function makeGroup() {
   if (clusteringOn || sampleMode !== 'latest') {
-    return L.markerClusterGroup({ maxClusterRadius: 40, iconCreateFunction: clusterIcon });
+    var group = L.markerClusterGroup({ maxClusterRadius: 40, iconCreateFunction: clusterIcon,
+                                       spiderfyOnMaxZoom: false, zoomToBoundsOnClick: false });
+    group.on('clusterclick clusterkeypress', openCluster);
+    return group;
   }
   return L.featureGroup();
 }
 
-// Rebuilds every month's group after a filter or the cluster toggle changes,
-// only adding markers that are currently visible, then restacks the months
+// Adds the visible samples to the group
+function fillGroup() {
+  DATA.months.slice().reverse().forEach(function (m) {
+    markers[m].forEach(function (mk) {
+      if (isVisible(mk)) sampleLayer.addLayer(mk);
+    });
+  });
+}
+
+// A click on a cluster zooms in if zooming can separate its samples. If they are all at one spot, or the map
+// is already at maximum zoom, one pop-up lists every sample in the cluster, newest first.
+function openCluster(e) {
+  if (e.type === 'clusterkeypress' && e.originalEvent.keyCode !== 13) return;
+  var cluster = e.layer;
+  var list = cluster.getAllChildMarkers().sort(function (a, b) {
+    return (b.wqSample.date + ' ' + b.wqSample.time).localeCompare(a.wqSample.date + ' ' + a.wqSample.time);
+  });
+  var top = map.getMaxZoom();
+  var first = map.project(list[0].getLatLng(), top);
+  var oneSpot = list.every(function (mk) {
+    return map.project(mk.getLatLng(), top).distanceTo(first) <= OVERLAP_PX;
+  });
+  if (!oneSpot && map.getZoom() < top) {
+    cluster.zoomToBounds({ padding: [20, 20] });
+    return;
+  }
+  var group = list.map(function (mk) { return mk.wqSample; });
+  var popup = L.popup({ maxWidth: 380, maxHeight: 420, offset: [0, -14] }).setLatLng(cluster.getLatLng());
+  popup.setContent(buildPopup(list[0], group[0], group, popup));
+  popup.openOn(map);
+}
+
+// Rebuilds the sample group after a filter or the cluster toggle changes,
+// only adding markers that are currently visible
 // Outside Latest mode the map always groups: the box shows ticked and greyed out.
 // clusteringOn keeps the visitor's own choice, which comes back in Latest mode.
 function syncClusterBox() {
@@ -1031,14 +1069,9 @@ function rebuildGroups(keepView) {
   syncClusterBox();
   applyColours();
   if (labelMode === 'value') applyLabels();
-  DATA.months.forEach(function (m) {
-    if (map.hasLayer(layers[m])) map.removeLayer(layers[m]);
-    layers[m].clearLayers();
-    layers[m] = makeGroup();
-    markers[m].forEach(function (mk) {
-      if (isVisible(mk)) layers[m].addLayer(mk);
-    });
-  });
+  if (sampleLayer) map.removeLayer(sampleLayer);
+  sampleLayer = makeGroup();
+  fillGroup();
   drawMonths(keepView);
   saveSettings();
 }
@@ -1057,12 +1090,11 @@ function fitToSites() {
   return true;
 }
 
-// Fits the map to the samples that are in a month switched on and currently visible
+// Fits the map to the samples currently visible
 function fitToVisible() {
   if (SCM) return fitToSites();
   var bounds = L.latLngBounds([]);
   DATA.months.forEach(function (m) {
-    if (!map.hasLayer(layers[m])) return;
     markers[m].forEach(function (mk) {
       if (isVisible(mk)) bounds.extend(mk.getLatLng());
     });
@@ -1074,7 +1106,7 @@ function fitToVisible() {
   return true;
 }
 
-// Build one group per month, with a tick box in the filter box. All months are on by default.
+// Make the markers, with a tick box for each month in the filter box. All months are on by default.
 applyColours();
 DATA.months.forEach(function (m) {
   markers[m] = [];
@@ -1096,11 +1128,6 @@ DATA.months.forEach(function (m) {
     markers[m].push(marker);
   });
 
-  layers[m] = makeGroup();
-  markers[m].forEach(function (mk) {
-    if (isVisible(mk)) layers[m].addLayer(mk);
-  });
-
   var label = document.createElement('label');
   var box = document.createElement('input');
   box.type = 'checkbox';
@@ -1114,7 +1141,9 @@ DATA.months.forEach(function (m) {
   monthBox.appendChild(label);
 });
 
-// Put the months on the map, oldest first
+// Put the samples on the map
+sampleLayer = makeGroup();
+fillGroup();
 drawMonths();
 
 document.getElementById('cluster-toggle').addEventListener('change', function (e) {
