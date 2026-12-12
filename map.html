@@ -591,11 +591,7 @@ function popupHtml(s) {
   var own = s.cats[currentParam];
   html += '<div class="pop-cat" style="border-left: 4px solid ' + esc(DATA.colours[own]) + ';">' +
           esc(p.title) + ': ' + esc(p.labels[own]) + '</div>';
-  if (sampleMode !== 'latest' && s.statCount) {
-    html += '<div class="pop-cat" style="border-left: 4px solid ' + esc(DATA.colours[s.category]) + ';"><b>Site ' +
-            MODE_WORDS[sampleMode] + ': ' + esc(statText(s)) + '</b> (' + s.statCount +
-            (s.statCount === 1 ? ' result' : ' results') + ' in date range)</div>';
-  }
+
   html += '<table class="details">';
   s.details.forEach(function (d) {
     html += '<tr><th>' + esc(d.label) + '</th><td>' + esc(d.value) + '</td></tr>';
@@ -710,6 +706,17 @@ function buildPopup(marker, s) {
     heading.className = 'pop-heading';
     heading.textContent = group.length + ' samples at this point';
     wrap.appendChild(heading);
+  }
+
+  if (sampleMode !== 'latest' && s.statCount) {
+    var site = document.createElement('div');
+    site.innerHTML = '<div class="pop-cat" style="border-left: 4px solid ' + esc(DATA.colours[s.category]) + ';"><b>Site ' +
+                     MODE_WORDS[sampleMode] + ': ' + esc(statText(s)) + '</b> (' + s.statCount +
+                     (s.statCount === 1 ? ' result' : ' results') + ' in date range)</div>';
+    wrap.appendChild(site);
+  }
+
+  if (group.length > 1) {
 
     var list = document.createElement('div');
     list.className = 'pop-dates';
