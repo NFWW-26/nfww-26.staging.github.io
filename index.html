@@ -435,7 +435,7 @@ if (wantsVersions()) {
 }
 </script>
 <style>
-  #search-btn { display: flex; align-items: center; gap: 6px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent;
+  #search-btn { display: flex; align-items: center; padding: 0 16px; border: 0; border-bottom: 3px solid transparent;
                 background: transparent; color: #fff; font: inherit; cursor: pointer; text-align: left; }
   #search-btn:hover { background: #3d7450; }
   #search-btn:focus-visible { outline: 3px solid #f4d03f; outline-offset: -3px; }
@@ -455,6 +455,7 @@ if (wantsVersions()) {
   #search-results button { display: block; width: 100%; padding: 10px 4px; border: 0; border-top: 1px solid #ddd;
                            background: transparent; text-align: left; font: inherit; color: #222; cursor: pointer; }
   #search-results button:hover { background: #eef4f0; }
+  #search-results mark { background: #ffe45c; color: inherit; }
   #search-results strong { display: block; color: #2e5e3e; }
   #search-input:focus-visible, #search-close:focus-visible, #search-results button:focus-visible { outline: 3px solid #f4d03f; outline-offset: -3px; }
 </style>
@@ -479,7 +480,9 @@ if (wantsVersions()) {
   var btn = document.createElement('button');
   btn.type = 'button';
   btn.id = 'search-btn';
-  btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM15 15l6 6" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg><span>Search</span>';
+  btn.setAttribute('aria-label', 'Search the site');
+  btn.title = 'Search the site';
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM15 15l6 6" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>';
   nav.insertBefore(btn, document.getElementById('private-badge'));
 
   function load() {
@@ -505,10 +508,84 @@ if (wantsVersions()) {
     panel.style.display = 'none';
   }
 
-  function snippet(text, word) {
-    var from = Math.max(0, text.toLowerCase().indexOf(word) - 50);
+  // Where the searched-for text occurs: a list of [start, end], the whole phrase taking priority over single words
+  function hits(text, terms) {
+    var low = text.toLowerCase().split(String.fromCharCode(160)).join(' ');
+    var out = [];
+    var pos = 0;
+    for (;;) {
+      var best = -1;
+      var len = 0;
+      for (var i = 0; i < terms.length; i++) {
+        var at = low.indexOf(terms[i], pos);
+        if (at !== -1 && (best === -1 || at < best || (at === best && terms[i].length > len))) {
+          best = at;
+          len = terms[i].length;
+        }
+      }
+      if (best === -1) return out;
+      out.push([best, best + len]);
+      pos = best + len;
+    }
+  }
+
+  // A copy of the text with each occurrence wrapped in <mark>
+  function marked(doc, text, found) {
+    var frag = doc.createDocumentFragment();
+    var last = 0;
+    found.forEach(function (h) {
+      var m = doc.createElement('mark');
+      m.textContent = text.slice(h[0], h[1]);
+      frag.appendChild(doc.createTextNode(text.slice(last, h[0])));
+      frag.appendChild(m);
+      last = h[1];
+    });
+    frag.appendChild(doc.createTextNode(text.slice(last)));
+    return frag;
+  }
+
+  function snippet(text, terms) {
+    var at = text.toLowerCase().indexOf(terms[0]);
+    if (at === -1) {
+      var first = hits(text, terms)[0];
+      at = first ? first[0] : 0;
+    }
+    var from = Math.max(0, at - 50);
     var part = text.slice(from, from + 140);
     return (from > 0 ? '...' : '') + part + (from + 140 < text.length ? '...' : '');
+  }
+
+  // Highlights the text on the opened page and scrolls to its first occurrence in the chosen section
+  function showHits(doc, e, terms) {
+    var headings = doc.querySelectorAll('h2, h3, h4');
+    var head = e.n >= 0 ? headings[e.n] : null;
+    var next = headings[e.n + 1];
+    var walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!node.parentNode.closest('header, nav, footer, script, style, h1')) nodes.push(node);
+    }
+    var phrase = null;
+    var first = null;
+    nodes.forEach(function (n) {
+      var found = hits(n.nodeValue, terms);
+      if (!found.length) return;
+      var inSection = (!head || (head.compareDocumentPosition(n) & 4)) && !(head && head.contains(n))
+        && (!next || (next.compareDocumentPosition(n) & 2));
+      var frag = marked(doc, n.nodeValue, found);
+      var marks = Array.prototype.slice.call(frag.querySelectorAll('mark'));
+      marks.forEach(function (m) {
+        m.style.background = '#ffe45c';
+        m.style.color = '#000';
+        if (!inSection) return;
+        if (!first) first = m;
+        if (!phrase && m.textContent.length === terms[0].length) phrase = m;
+      });
+      n.parentNode.replaceChild(frag, n);
+    });
+    var target = phrase || first || head;
+    if (target) target.scrollIntoView({ block: target === head ? 'start' : 'center' });
   }
 
   function run() {
@@ -520,6 +597,9 @@ if (wantsVersions()) {
       return;
     }
     var words = q.split(' ').filter(function (w) { return w; });
+    // Highlighted: the whole phrase, and each word of 3 letters or more
+    var longer = words.filter(function (w) { return w.length > 2; });
+    var terms = [words.join(' ')].concat(words.length > 1 ? (longer.length ? longer : words) : []);
     var found = [];
     NFWW_SEARCH.forEach(function (e, i) {
       if (e.pr && !privateMode) return;
@@ -539,17 +619,19 @@ if (wantsVersions()) {
       var t = document.createElement('strong');
       var x = document.createElement('span');
       b.type = 'button';
-      t.textContent = f.e.h && f.e.h !== f.e.p ? f.e.p + ': ' + f.e.h : f.e.p;
-      x.textContent = snippet(f.e.x, words[0]);
+      var title = f.e.h && f.e.h !== f.e.p ? f.e.p + ': ' + f.e.h : f.e.p;
+      var part = snippet(f.e.x, terms);
+      t.appendChild(marked(document, title, hits(title, terms)));
+      x.appendChild(marked(document, part, hits(part, terms)));
       b.appendChild(t);
       b.appendChild(x);
-      b.addEventListener('click', function () { go(f.e); });
+      b.addEventListener('click', function () { go(f.e, terms); });
       results.appendChild(b);
     });
   }
 
-  // Opens the page in the frame and scrolls to the section
-  function go(e) {
+  // Opens the page in the frame at the searched-for text
+  function go(e, terms) {
     close();
     var inMenu = !!(e.k && PAGES[e.k]);
     history.replaceState(null, '', location.pathname + location.search + (inMenu ? '#' + e.k : ''));
@@ -559,8 +641,7 @@ if (wantsVersions()) {
         var doc = frame.contentDocument;
         var banner = doc.querySelector('body > header');
         if (banner) banner.style.display = 'none';
-        var headings = doc.querySelectorAll('h2, h3, h4');
-        if (e.n >= 0 && headings[e.n]) headings[e.n].scrollIntoView();
+        showHits(doc, e, terms);
       } catch (err) {}
     };
     frame.setAttribute('src', e.f);
