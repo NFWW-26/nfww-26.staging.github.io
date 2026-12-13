@@ -1020,7 +1020,7 @@ function drawMonths(keepView) {
 }
 
 var clusteringOn = SAVED.cluster === true;
-var GROUP_ALL_MODES = true;
+var GROUP_ALL_MODES = false;
 
 // True when grouping is forced on: outside Latest mode, unless the config allows the choice
 function groupLocked() { return sampleMode !== 'latest' && !GROUP_ALL_MODES; }
