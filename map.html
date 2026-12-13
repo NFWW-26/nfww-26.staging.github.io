@@ -709,7 +709,7 @@ function buildPopup(marker, s, fixedGroup, fixedPopup) {
     wrap.appendChild(heading);
   }
 
-  if (sampleMode !== 'latest' && s.statCount) {
+  if (sampleMode !== 'latest' && s.statCount && group.filter(function (o) { return o.spot === s.spot; }).length > 1) {
     var site = document.createElement('div');
     site.innerHTML = '<div class="pop-cat" style="border-left: 4px solid ' + esc(DATA.colours[s.category]) + ';"><b>Site ' +
                      MODE_WORDS[sampleMode] + ': ' + esc(statText(s)) + '</b> (' + s.statCount +
@@ -1001,7 +1001,7 @@ function clusterIcon(cluster) {
     html: '<div style="box-sizing:border-box;width:40px;height:40px;border-radius:50%;' +
           'background:' + DATA.colours[worst] + ';border:2px solid #333;color:' + textColour + ';' +
           'font:bold 13px Arial,Helvetica,sans-serif;line-height:36px;text-align:center;' +
-          'box-shadow:0 1px 4px rgba(0,0,0,.4);">' + children.length + '</div>'
+          'box-shadow:0 1px 4px rgba(0,0,0,.4);">' + cluster.getChildCount() + '</div>'
   });
 }
 
@@ -1020,12 +1020,16 @@ function drawMonths(keepView) {
 }
 
 var clusteringOn = SAVED.cluster === true;
+var GROUP_ALL_MODES = true;
+
+// True when grouping is forced on: outside Latest mode, unless the config allows the choice
+function groupLocked() { return sampleMode !== 'latest' && !GROUP_ALL_MODES; }
 var monthBox = document.getElementById('months');
 
 // Creates an empty sample group, clustered or plain depending on the toggle.
 // Clusters never fan out (spiderfy): clicks are handled by openCluster().
 function makeGroup() {
-  if (clusteringOn || sampleMode !== 'latest') {
+  if (clusteringOn || groupLocked()) {
     var group = L.markerClusterGroup({ maxClusterRadius: OVERLAP_PX, iconCreateFunction: clusterIcon,
                                        spiderfyOnMaxZoom: false, zoomToBoundsOnClick: false });
     group.on('clusterclick clusterkeypress', openCluster);
@@ -1079,7 +1083,7 @@ function openCluster(e) {
 // clusteringOn keeps the visitor's own choice, which comes back in Latest mode.
 function syncClusterBox() {
   var box = document.getElementById('cluster-toggle');
-  box.disabled = sampleMode !== 'latest';
+  box.disabled = groupLocked();
   box.checked = box.disabled || clusteringOn;
   box.parentNode.style.color = box.disabled ? '#999' : '';
   box.parentNode.style.cursor = box.disabled ? 'default' : '';
