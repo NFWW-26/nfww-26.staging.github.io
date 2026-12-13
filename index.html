@@ -585,7 +585,12 @@ if (wantsVersions()) {
       n.parentNode.replaceChild(frag, n);
     });
     var target = phrase || first || head;
-    if (target) target.scrollIntoView({ block: target === head ? 'start' : 'center' });
+    if (!target) return;
+    function jump() { target.scrollIntoView({ block: target === head ? 'start' : 'center' }); }
+    jump();
+    // Again after a moment, in case the browser restores the old position or the layout is still settling
+    setTimeout(jump, 300);
+    setTimeout(jump, 1000);
   }
 
   function run() {
