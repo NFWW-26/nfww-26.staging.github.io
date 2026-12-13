@@ -414,8 +414,8 @@ var DATA_PROBLEM = '';
 var majorMinor = function (v) { return String(v).split('.').slice(0, 2).join('.'); };
 if (typeof NFWW_DATA === 'undefined') {
   DATA_PROBLEM = 'The data file (data.js) could not be loaded. Check that data.js has been uploaded to the same folder as this page, then reload the page.';
-} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.10')) {
-  DATA_PROBLEM = 'This page is version V1.3.10 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
+} else if (majorMinor(NFWW_DATA.siteVersion) !== majorMinor('V1.3.11')) {
+  DATA_PROBLEM = 'This page is version V1.3.11 but its data file (data.js) is version ' + NFWW_DATA.siteVersion + '. Run both Create data and Create website, and upload all the files to the same folder. If you have just uploaded them, reload the page with Ctrl+F5.';
 }
 if (DATA_PROBLEM) {
   document.body.innerHTML = '<p style="margin:24px;max-width:600px;font:16px/1.5 Arial,Helvetica,sans-serif;color:#222">' + DATA_PROBLEM + '</p>';
@@ -974,9 +974,22 @@ DATA.samples.forEach(function (s) {
   counts[s.month] = (counts[s.month] || 0) + 1;
 });
 
+// Newest sample first
+function newestFirst(a, b) {
+  return (b.wqSample.date + ' ' + b.wqSample.time).localeCompare(a.wqSample.date + ' ' + a.wqSample.time) ||
+         b.wqSample.idx - a.wqSample.idx;
+}
+
+// All the sample markers behind the circles in a cluster
+function clusterSamples(cluster) {
+  var all = [];
+  cluster.getAllChildMarkers().forEach(function (mk) { all = all.concat(mk.wqList); });
+  return all;
+}
+
 // Draws a cluster in the colour of its most severe sample, showing the number of samples
 function clusterIcon(cluster) {
-  var children = cluster.getAllChildMarkers();
+  var children = clusterSamples(cluster);
   var worst = 'Absent';
   children.forEach(function (m) {
     if (SEVERITY[m.options.category] > SEVERITY[worst]) worst = m.options.category;
@@ -1013,7 +1026,7 @@ var monthBox = document.getElementById('months');
 // Clusters never fan out (spiderfy): clicks are handled by openCluster().
 function makeGroup() {
   if (clusteringOn || sampleMode !== 'latest') {
-    var group = L.markerClusterGroup({ maxClusterRadius: 40, iconCreateFunction: clusterIcon,
+    var group = L.markerClusterGroup({ maxClusterRadius: OVERLAP_PX, iconCreateFunction: clusterIcon,
                                        spiderfyOnMaxZoom: false, zoomToBoundsOnClick: false });
     group.on('clusterclick clusterkeypress', openCluster);
     return group;
@@ -1021,12 +1034,21 @@ function makeGroup() {
   return L.featureGroup();
 }
 
-// Adds the visible samples to the group
+// Adds one circle for each spot to the group: the newest visible sample there. That circle keeps the
+// list of all the visible samples at the spot, for the cluster numbers and colours.
 function fillGroup() {
-  DATA.months.slice().reverse().forEach(function (m) {
+  var spots = {};
+  DATA.months.forEach(function (m) {
     markers[m].forEach(function (mk) {
-      if (isVisible(mk)) sampleLayer.addLayer(mk);
+      if (!isVisible(mk)) return;
+      var k = mk.wqSample.spot;
+      (spots[k] = spots[k] || []).push(mk);
     });
+  });
+  Object.keys(spots).forEach(function (k) {
+    var list = spots[k].sort(newestFirst);
+    list[0].wqList = list;
+    sampleLayer.addLayer(list[0]);
   });
 }
 
@@ -1035,9 +1057,7 @@ function fillGroup() {
 function openCluster(e) {
   if (e.type === 'clusterkeypress' && e.originalEvent.keyCode !== 13) return;
   var cluster = e.layer;
-  var list = cluster.getAllChildMarkers().sort(function (a, b) {
-    return (b.wqSample.date + ' ' + b.wqSample.time).localeCompare(a.wqSample.date + ' ' + a.wqSample.time);
-  });
+  var list = clusterSamples(cluster).sort(newestFirst);
   var top = map.getMaxZoom();
   var first = map.project(list[0].getLatLng(), top);
   var oneSpot = list.every(function (mk) {
@@ -1105,6 +1125,21 @@ function fitToVisible() {
   programmaticMove = false;
   return true;
 }
+
+// Co-located samples share one circle. A spot is one location, joined with any other location too close
+// to be separated from it even at maximum zoom.
+var SPOT_OF_LOC = {};
+var SPOT_POINTS = [];
+DATA.samples.forEach(function (s) {
+  if (SPOT_OF_LOC[s.loc] === undefined) {
+    var pt = map.project([s.lat, s.lng], map.getMaxZoom());
+    var n = 0;
+    while (n < SPOT_POINTS.length && SPOT_POINTS[n].distanceTo(pt) > OVERLAP_PX) n++;
+    if (n === SPOT_POINTS.length) SPOT_POINTS.push(pt);
+    SPOT_OF_LOC[s.loc] = n;
+  }
+  s.spot = SPOT_OF_LOC[s.loc];
+});
 
 // Make the markers, with a tick box for each month in the filter box. All months are on by default.
 applyColours();
