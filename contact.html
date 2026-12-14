@@ -28,7 +28,6 @@
   #cf-send:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #f4d03f; outline-offset: 2px; }
   #cf-thanks { display: none; font-size: 18px; font-weight: bold; color: #2e5e3e; margin: 0; }
   .note { font-size: 14px; color: #444; margin: 14px 0 0; }
-  #cf-mail { color: #2e5e3e; font-weight: bold; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -60,15 +59,6 @@
   var send = document.getElementById('cf-send');
   var thanks = document.getElementById('cf-thanks');
   function fail(text) { msg.textContent = text; send.disabled = false; }
-  var user = 'contact';
-  var domain = 'newforestwaterwatch.org.uk';
-  if (user && domain) {
-    var address = user + '@' + domain;
-    var link = document.getElementById('cf-mail');
-    link.href = 'mailto:' + address + '?subject=' + encodeURIComponent('New Forest Water Watch enquiry');
-    link.textContent = address;
-    document.getElementById('cf-direct').hidden = false;
-  }
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     msg.textContent = '';
