@@ -48,7 +48,7 @@
       <p id="cf-msg" role="alert"></p>
       <button type="submit" id="cf-send">Send</button>
       <p class="note">We use your details only to reply to your message. See the Privacy Policy below.</p>
-      <p class="note" id="cf-direct" hidden>Or email us from your own email app: <a id="cf-mail" target="_blank" rel="noopener"></a></p>
+    <!--   <p class="note" id="cf-direct" hidden>Or email us from your own email app: <a id="cf-mail" target="_blank" rel="noopener"></a></p>  -->
     </form>
     <p id="cf-thanks" role="status">Thank you. One of the team will get back to you soon.</p>
   </div>
@@ -61,8 +61,8 @@
   var send = document.getElementById('cf-send');
   var thanks = document.getElementById('cf-thanks');
   function fail(text) { msg.textContent = text; send.disabled = false; }
-  var user = 'newforestwaterwatch';
-  var domain = 'gmail.com';
+  var user = 'contact';
+  var domain = 'newforestwaterwatch.org.uk';
   if (user && domain) {
     var address = user + '@' + domain;
     var link = document.getElementById('cf-mail');
